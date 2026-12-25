@@ -3,334 +3,323 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Nongjik Mental Health Alert — Dashboard</title>
+  <title>Dashboard คัดกรองซึมเศร้าและทำร้ายตนเอง จ.ปัตตานี</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>body { font-family: 'Sarabun', sans-serif; background-color: #f4f7fb; }</style>
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen">
-  <div class="max-w-7xl mx-auto p-4 md:p-6 space-y-6">
-    <!-- Header -->
-    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+<body class="text-slate-800 antialiased">
+  <header class="bg-gradient-to-r from-teal-700 to-cyan-700 text-white shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
       <div>
-        <h1 class="text-xl md:text-2xl font-bold text-slate-900">Nongjik Mental Health Alert Dashboard</h1>
-        <p class="text-sm text-slate-500 mt-1">
-          ติดตามวันนัด รพช. แบบ Real-time จาก Google Sheet • อัปเดตล่าสุด: <span id="lastUpdated">-</span>
-        </p>
+        <h1 class="text-2xl font-bold tracking-tight">Dashboard คัดกรองซึมเศร้าและทำร้ายตนเอง</h1>
+        <p class="text-teal-100 text-sm mt-1">จังหวัดปัตตานี (12 โรงพยาบาล) • เชื่อมต่อข้อมูลสดจาก Google Sheets</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <select id="sheetSelect" class="border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white">
-          <option value="">กำลังโหลดชีต...</option>
-        </select>
-        <button id="refreshBtn" class="bg-rose-700 hover:bg-rose-800 text-white text-sm font-medium px-4 py-2 rounded-xl transition">
-          รีเฟรชข้อมูล
+        <span id="syncBadge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-white/15 text-white">
+          <span class="w-2 h-2 rounded-full bg-amber-300"></span> กำลังโหลด...
+        </span>
+        <button onclick="loadSheetData(getSelectedSheet(), true)" class="bg-white text-teal-800 hover:bg-teal-50 px-4 py-1.5 rounded-lg text-sm font-semibold shadow-sm transition">
+          ซิงก์ข้อมูลสด
         </button>
-        <label class="inline-flex items-center gap-2 text-sm text-slate-600 bg-slate-100 px-3 py-2 rounded-xl cursor-pointer">
-          <input id="autoRefreshToggle" type="checkbox" checked class="rounded" />
-          <span>Auto 60s</span>
-        </label>
-        <button id="exportCsvBtn" class="bg-slate-800 hover:bg-slate-900 text-white text-sm font-medium px-4 py-2 rounded-xl transition">
-          Export CSV
+        <button onclick="exportCurrentCsv()" class="bg-teal-900/50 hover:bg-teal-900/70 text-white border border-white/25 px-3.5 py-1.5 rounded-lg text-sm font-medium transition">
+          ส่งออก CSV
         </button>
       </div>
     </div>
+  </header>
 
-    <!-- Status Banner -->
-    <div id="statusBanner" class="hidden rounded-xl px-4 py-3 text-sm font-medium"></div>
+  <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <div id="toastBanner" class="hidden rounded-xl px-4 py-3 text-sm font-medium border"></div>
 
-    <!-- KPI Cards -->
-    <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
-      <div class="bg-white rounded-2xl border border-slate-200 p-4">
-        <div class="text-xs text-slate-500">ผู้ป่วยทั้งหมด</div>
-        <div id="kpiTotal" class="text-2xl font-bold text-slate-900 mt-1">0</div>
+    <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="tabDep" onclick="switchTab('depression')" class="px-4 py-2 rounded-lg text-sm font-semibold bg-teal-600 text-white transition">
+          คัดกรองซึมเศร้า
+        </button>
+        <button id="tabSelf" onclick="switchTab('selfharm')" class="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+          ทำร้ายตนเอง
+        </button>
       </div>
-      <div class="bg-white rounded-2xl border border-slate-200 p-4">
-        <div class="text-xs text-slate-500">เลยกำหนดนัด</div>
-        <div id="kpiOverdue" class="text-2xl font-bold text-rose-600 mt-1">0</div>
-      </div>
-      <div class="bg-white rounded-2xl border border-slate-200 p-4">
-        <div class="text-xs text-slate-500">นัดใน 14 วัน</div>
-        <div id="kpiSoon" class="text-2xl font-bold text-amber-600 mt-1">0</div>
-      </div>
-      <div class="bg-white rounded-2xl border border-slate-200 p-4">
-        <div class="text-xs text-slate-500">ส่งแจ้งเตือนแล้ว</div>
-        <div id="kpiAlertSent" class="text-2xl font-bold text-emerald-600 mt-1">0</div>
-      </div>
-      <div class="bg-white rounded-2xl border border-slate-200 p-4">
-        <div class="text-xs text-slate-500">ผูก LINE แล้ว</div>
-        <div id="kpiLineReady" class="text-2xl font-bold text-sky-600 mt-1">0</div>
-      </div>
-    </div>
-
-    <!-- Charts -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      <div class="bg-white rounded-2xl border border-slate-200 p-5">
-        <h2 class="text-sm font-semibold text-slate-700 mb-3">จำนวนนัดแยกตามเดือน</h2>
-        <canvas id="monthChart" height="140"></canvas>
-      </div>
-      <div class="bg-white rounded-2xl border border-slate-200 p-5">
-        <h2 class="text-sm font-semibold text-slate-700 mb-3">สัดส่วนคำนำหน้าผู้ป่วย</h2>
-        <canvas id="prefixChart" height="140"></canvas>
-      </div>
-    </div>
-
-    <!-- Filters & Table -->
-    <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <input id="searchInput" type="text" placeholder="ค้นหา HN, ชื่อ-นามสกุล, เบอร์โทร, เจ้าหน้าที่..."
-          class="border border-slate-300 rounded-xl px-4 py-2 text-sm w-full md:w-80" />
-        <div class="flex flex-wrap gap-2" id="statusFilters">
-          <button data-filter="all" class="filter-btn bg-slate-900 text-white text-xs px-3 py-1.5 rounded-full">ทั้งหมด</button>
-          <button data-filter="overdue" class="filter-btn bg-slate-100 text-slate-700 text-xs px-3 py-1.5 rounded-full">เลยกำหนด</button>
-          <button data-filter="soon" class="filter-btn bg-slate-100 text-slate-700 text-xs px-3 py-1.5 rounded-full">14 วัน</button>
-          <button data-filter="sent" class="filter-btn bg-slate-100 text-slate-700 text-xs px-3 py-1.5 rounded-full">แจ้งเตือนแล้ว</button>
+      <div class="flex flex-wrap items-center gap-4">
+        <div class="flex items-center gap-2">
+          <label for="sheetFilter" class="text-sm font-medium text-slate-600">ปีงบประมาณ:</label>
+          <select id="sheetFilter" onchange="loadSheetData(this.value, false)" class="border border-teal-300 rounded-lg px-3 py-2 text-sm font-semibold text-teal-800 bg-teal-50 focus:outline-none focus:ring-2 focus:ring-teal-500"></select>
+        </div>
+        <div class="flex items-center gap-2">
+          <label for="hospitalFilter" class="text-sm font-medium text-slate-600">โรงพยาบาล:</label>
+          <select id="hospitalFilter" onchange="renderDashboard()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">
+            <option value="ALL">รวมทั้งจังหวัด (12 แห่ง)</option>
+          </select>
         </div>
       </div>
+    </section>
 
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+        <p class="text-xs font-medium text-slate-500">ยอดคัดกรองซึมเศร้าสะสม</p>
+        <p id="kpiDepression" class="text-3xl font-bold text-teal-700 mt-1">-</p>
+        <p class="text-xs text-slate-400 mt-1">คน</p>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+        <p class="text-xs font-medium text-slate-500">ทำร้ายตนเอง (สำเร็จ)</p>
+        <p id="kpiSuccess" class="text-3xl font-bold text-rose-600 mt-1">-</p>
+        <p class="text-xs text-slate-400 mt-1">ราย</p>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+        <p class="text-xs font-medium text-slate-500">ทำร้ายตนเอง (ไม่สำเร็จ)</p>
+        <p id="kpiUnsuccess" class="text-3xl font-bold text-amber-600 mt-1">-</p>
+        <p class="text-xs text-slate-400 mt-1">ราย</p>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+        <p class="text-xs font-medium text-slate-500">ทำร้ายตนเอง (ทำซ้ำ)</p>
+        <p id="kpiRepeat" class="text-3xl font-bold text-indigo-600 mt-1">-</p>
+        <p class="text-xs text-slate-400 mt-1">ราย</p>
+      </div>
+    </section>
+
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+        <h2 id="mainChartTitle" class="text-base font-bold mb-4">แนวโน้มรายเดือน</h2>
+        <div class="h-72 relative"><canvas id="monthlyChart"></canvas></div>
+      </div>
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+        <h2 id="sideChartTitle" class="text-base font-bold mb-4">เปรียบเทียบรายไตรมาส</h2>
+        <div class="h-72 relative"><canvas id="sideChart"></canvas></div>
+      </div>
+    </section>
+
+    <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap justify-between gap-2">
+        <h2 id="tableTitle" class="text-base font-bold">ตารางสรุปรายโรงพยาบาล</h2>
+        <span id="lastUpdated" class="text-xs text-slate-500"></span>
+      </div>
       <div class="overflow-x-auto">
-        <table class="w-full text-sm text-left border-collapse">
-          <thead>
-            <tr class="border-b border-slate-200 text-slate-500 text-xs">
-              <th class="py-3 px-2">ชีต</th>
-              <th class="py-3 px-2">HN</th>
-              <th class="py-3 px-2">ชื่อ-นามสกุล</th>
-              <th class="py-3 px-2">เลขบัตร (PDPA)</th>
-              <th class="py-3 px-2">เบอร์โทร</th>
-              <th class="py-3 px-2">นัด รพช.</th>
-              <th class="py-3 px-2">เจ้าหน้าที่</th>
-              <th class="py-3 px-2">สถานะนัด / LINE</th>
-            </tr>
-          </thead>
+        <table class="min-w-full text-sm text-left">
+          <thead id="tableHead" class="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200"></thead>
           <tbody id="tableBody" class="divide-y divide-slate-100"></tbody>
         </table>
       </div>
-    </div>
-  </div>
+    </section>
+  </main>
 
   <script>
-    const API_URL = 'https://script.google.com/macros/s/AKfycbxK_HvrXiEbdT5cE0EnVNvMHNFHa7y2x7HkSXtr2oXj3s8hWCmYF7s-dKVhm5g38JQGFA/exec';
-    const API_KEY = ''; // ใส่เฉพาะกรณีตั้งค่า DASHBOARD_API_KEY ใน Script Properties
+    const API_URL = 'https://script.google.com/macros/s/AKfycbxtzNRzq2K3-q2I4pnjvr0lh08O9uD2JOmDfDMndekO_1VHeJyPzQaEPmisH2QsE7Tx/exec';
+    let currentTab = 'depression', dashboardData = null, monthlyChart = null, sideChart = null, reqSeq = 0, toastTimer = null;
 
-    let allRecords = [];
-    let currentFilter = 'all';
-    let monthChart, prefixChart;
-    let timerId = null;
+    const fmt = n => Number(n || 0).toLocaleString('th-TH');
+    const norm = s => String(s || '').replace(/\s+/g, '').trim();
+    const getSelectedSheet = () => document.getElementById('sheetFilter').value || '';
 
-    function buildUrl(sheetValue) {
-      const url = new URL(API_URL);
-      if (sheetValue === '__ALL__') {
-        url.searchParams.set('all', 'true');
-      } else if (sheetValue) {
-        url.searchParams.set('sheet', sheetValue);
-      }
-      if (API_KEY) url.searchParams.set('key', API_KEY);
-      return url.toString();
-    }
-
-    function showBanner(msg, isError = false) {
-      const el = document.getElementById('statusBanner');
+    function showToast(msg, isErr) {
+      const el = document.getElementById('toastBanner');
+      el.className = isErr
+        ? 'rounded-xl px-4 py-3 text-sm font-medium border bg-rose-50 text-rose-800 border-rose-200'
+        : 'rounded-xl px-4 py-3 text-sm font-medium border bg-emerald-50 text-emerald-800 border-emerald-200';
       el.textContent = msg;
-      el.className = 'rounded-xl px-4 py-3 text-sm font-medium ' + (
-        isError ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-      );
       el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 4000);
     }
 
-    function getScheduleStatus(apptIso) {
-      if (!apptIso) return { key: 'unknown', label: 'ไม่ระบุวันนัด', cls: 'bg-slate-100 text-slate-600' };
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const target = new Date(apptIso + 'T00:00:00');
-      if (isNaN(target.getTime())) return { key: 'unknown', label: 'ไม่ระบุวันนัด', cls: 'bg-slate-100 text-slate-600' };
-      const diffDays = Math.round((target - today) / 86400000);
-      if (diffDays < 0) return { key: 'overdue', label: `เลยกำหนด ${Math.abs(diffDays)} วัน`, cls: 'bg-rose-100 text-rose-700' };
-      if (diffDays <= 14) return { key: 'soon', label: `อีก ${diffDays} วัน`, cls: 'bg-amber-100 text-amber-700' };
-      return { key: 'future', label: `อีก ${diffDays} วัน`, cls: 'bg-slate-100 text-slate-700' };
+    function setBadge(state, text) {
+      const dot = state === 'ok' ? 'bg-emerald-400' : state === 'error' ? 'bg-rose-400' : 'bg-amber-300';
+      document.getElementById('syncBadge').innerHTML = `<span class="w-2 h-2 rounded-full ${dot}"></span> ${text}`;
     }
 
-    function populateSheetSelect(sheets, activeSheet) {
-      const select = document.getElementById('sheetSelect');
-      const prev = select.value;
-      const options = [
-        ...sheets.map(s => `<option value="${s}">${s}</option>`),
-        `<option value="__ALL__">ทุกเดือนรวมกัน</option>`
-      ];
-      select.innerHTML = options.join('');
-      if (prev && [...select.options].some(o => o.value === prev)) {
-        select.value = prev;
-      } else if (activeSheet === 'ALL') {
-        select.value = '__ALL__';
-      } else if (activeSheet) {
-        select.value = activeSheet;
+    function switchTab(tab) {
+      currentTab = tab;
+      document.getElementById('tabDep').className = tab === 'depression'
+        ? 'px-4 py-2 rounded-lg text-sm font-semibold bg-teal-600 text-white transition'
+        : 'px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition';
+      document.getElementById('tabSelf').className = tab === 'selfharm'
+        ? 'px-4 py-2 rounded-lg text-sm font-semibold bg-rose-600 text-white transition'
+        : 'px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition';
+      renderDashboard();
+    }
+
+    function fetchJsonp(url) {
+      return new Promise((resolve, reject) => {
+        const cb = 'cb_' + Date.now() + '_' + Math.floor(Math.random() * 9999);
+        const s = document.createElement('script');
+        const t = setTimeout(() => { cleanup(); reject(new Error('JSONP timeout')); }, 15000);
+        function cleanup() { clearTimeout(t); delete window[cb]; if (s.parentNode) s.parentNode.removeChild(s); }
+        window[cb] = d => { cleanup(); resolve(d); };
+        s.onerror = () => { cleanup(); reject(new Error('JSONP script error')); };
+        s.src = url + (url.indexOf('?') > -1 ? '&' : '?') + 'callback=' + cb + '&t=' + Date.now();
+        document.body.appendChild(s);
+      });
+    }
+
+    async function loadSheetData(sheetName, notify) {
+      const seq = ++reqSeq;
+      const sel = document.getElementById('sheetFilter');
+      sel.disabled = true;
+      setBadge('loading', 'กำลังซิงก์...');
+      const q = sheetName ? '?action=data&sheet=' + encodeURIComponent(sheetName) : '?action=data';
+      const fullUrl = API_URL + q + '&t=' + Date.now();
+
+      try {
+        let data;
+        try {
+          const r = await fetch(fullUrl, { cache: 'no-store' });
+          data = JSON.parse(await r.text());
+        } catch (_) {
+          data = await fetchJsonp(API_URL + q);
+        }
+        if (seq !== reqSeq) return;
+        if (!data || data.ok === false) throw new Error(data?.error || 'API error');
+
+        dashboardData = data;
+        updateYearSelect(data.availableSheets, data.sheetName);
+        updateHospitalSelect();
+        renderDashboard();
+
+        setBadge('ok', 'ข้อมูล ' + data.sheetName);
+        document.getElementById('tableTitle').textContent = 'ตารางสรุปรายโรงพยาบาล (' + data.sheetName + ')';
+        document.getElementById('lastUpdated').textContent = 'อัปเดต: ' + new Date(data.updatedAt || Date.now()).toLocaleString('th-TH');
+
+        if (sheetName && data.sheetName && norm(data.sheetName) !== norm(sheetName)) {
+          showToast('API ส่งกลับเป็น ' + data.sheetName + ' แทน ' + sheetName, true);
+        } else if (notify) {
+          showToast('ซิงก์ข้อมูล ' + data.sheetName + ' สำเร็จ', false);
+        }
+      } catch (err) {
+        if (seq !== reqSeq) return;
+        setBadge('error', 'เชื่อมต่อไม่สำเร็จ');
+        document.getElementById('lastUpdated').textContent = err.message;
+        if (notify) showToast('ซิงก์ไม่สำเร็จ: ' + err.message, true);
+      } finally {
+        if (seq === reqSeq) sel.disabled = false;
       }
     }
 
-    function updateKPIs(records) {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      let overdue = 0, soon = 0, alertSent = 0, lineReady = 0;
-      records.forEach(r => {
-        if (r.alertSent) alertSent++;
-        if (r.hasLine) lineReady++;
-        const st = getScheduleStatus(r.apptIso);
-        if (st.key === 'overdue') overdue++;
-        if (st.key === 'soon') soon++;
-      });
-
-      document.getElementById('kpiTotal').textContent = records.length;
-      document.getElementById('kpiOverdue').textContent = overdue;
-      document.getElementById('kpiSoon').textContent = soon;
-      document.getElementById('kpiAlertSent').textContent = alertSent;
-      document.getElementById('kpiLineReady').textContent = lineReady;
+    function updateYearSelect(sheets, activeSheet) {
+      const sel = document.getElementById('sheetFilter');
+      const list = Array.isArray(sheets) && sheets.length ? sheets : (activeSheet ? [activeSheet] : []);
+      if (list.length) {
+        const sig = list.join('|');
+        if (sel.dataset.sig !== sig) {
+          sel.innerHTML = list.map(y => '<option value="' + y + '">' + y + '</option>').join('');
+          sel.dataset.sig = sig;
+        }
+      }
+      if (activeSheet) {
+        const found = [...sel.options].find(o => norm(o.value) === norm(activeSheet));
+        if (found) sel.value = found.value;
+      }
     }
 
-    function updateCharts(records) {
-      const monthCounts = {};
-      const prefixCounts = {};
+    function updateHospitalSelect() {
+      const sel = document.getElementById('hospitalFilter');
+      const prev = sel.value;
+      const list = (dashboardData.depression || []).map(d => d.hospital);
+      sel.innerHTML = '<option value="ALL">รวมทั้งจังหวัด (12 แห่ง)</option>' + list.map(h => '<option value="' + h + '">' + h + '</option>').join('');
+      if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+    }
 
-      records.forEach(r => {
-        const mKey = r.apptIso ? r.apptIso.slice(0, 7) : 'ไม่ระบุ';
-        monthCounts[mKey] = (monthCounts[mKey] || 0) + 1;
+    function renderDashboard() {
+      if (!dashboardData) return;
+      const hosp = document.getElementById('hospitalFilter').value;
+      const months = dashboardData.months || ['ต.ค.','พ.ย.','ธ.ค.','ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.'];
+      const depRows = hosp === 'ALL' ? dashboardData.depression : dashboardData.depression.filter(r => r.hospital === hosp);
+      const selfRows = hosp === 'ALL' ? dashboardData.selfHarm : dashboardData.selfHarm.filter(r => r.hospital === hosp);
 
-        const prefixMatch = String(r.name || '').match(/^(นาย|นาง|น\.ส\.|ด\.ช\.|ด\.ญ\.)/);
-        const prefix = prefixMatch ? prefixMatch[1] : 'อื่นๆ';
-        prefixCounts[prefix] = (prefixCounts[prefix] || 0) + 1;
+      document.getElementById('kpiDepression').textContent = fmt(depRows.reduce((a, r) => a + (r.total || 0), 0));
+      const s = selfRows.reduce((a, r) => a + (r.totals?.success || 0), 0);
+      const u = selfRows.reduce((a, r) => a + (r.totals?.unsuccess || 0), 0);
+      const rep = selfRows.reduce((a, r) => a + (r.totals?.repeat || 0), 0);
+      document.getElementById('kpiSuccess').textContent = fmt(s);
+      document.getElementById('kpiUnsuccess').textContent = fmt(u);
+      document.getElementById('kpiRepeat').textContent = fmt(rep);
+
+      if (currentTab === 'depression') {
+        renderDepCharts(depRows, months);
+        renderDepTable(dashboardData.depression, months);
+      } else {
+        renderSelfCharts(selfRows, months, s, u, rep);
+        renderSelfTable(dashboardData.selfHarm);
+      }
+    }
+
+    function renderDepCharts(rows, months) {
+      document.getElementById('mainChartTitle').textContent = 'แนวโน้มคัดกรองซึมเศร้ารายเดือน (' + dashboardData.sheetName + ')';
+      document.getElementById('sideChartTitle').textContent = 'เปรียบเทียบรายไตรมาส (ต.1–ต.4)';
+      const mTot = months.map((_, i) => rows.reduce((a, r) => a + (r.monthly[i] || 0), 0));
+      const qTot = [0,1,2,3].map(q => rows.reduce((a, r) => a + (r.quarterly[q] || 0), 0));
+      if (monthlyChart) monthlyChart.destroy();
+      monthlyChart = new Chart(document.getElementById('monthlyChart'), {
+        type: 'line',
+        data: { labels: months, datasets: [{ label: 'คน', data: mTot, borderColor: '#0f766e', backgroundColor: 'rgba(15,118,110,.12)', fill: true, tension: 0.3 }] },
+        options: { responsive: true, maintainAspectRatio: false }
       });
-
-      const mLabels = Object.keys(monthCounts).sort();
-      const mData = mLabels.map(k => monthCounts[k]);
-
-      if (monthChart) monthChart.destroy();
-      monthChart = new Chart(document.getElementById('monthChart'), {
+      if (sideChart) sideChart.destroy();
+      sideChart = new Chart(document.getElementById('sideChart'), {
         type: 'bar',
-        data: { labels: mLabels, datasets: [{ label: 'จำนวนนัด', data: mData, borderRadius: 6 }] },
-        options: { responsive: true, plugins: { legend: { display: false } } }
-      });
-
-      const pLabels = Object.keys(prefixCounts);
-      const pData = pLabels.map(k => prefixCounts[k]);
-
-      if (prefixChart) prefixChart.destroy();
-      prefixChart = new Chart(document.getElementById('prefixChart'), {
-        type: 'doughnut',
-        data: { labels: pLabels, datasets: [{ data: pData }] },
-        options: { responsive: true }
+        data: { labels: ['ต.1','ต.2','ต.3','ต.4'], datasets: [{ label: 'คน', data: qTot, backgroundColor: '#0d9488' }] },
+        options: { responsive: true, maintainAspectRatio: false }
       });
     }
 
-    function renderTable() {
-      const q = document.getElementById('searchInput').value.trim().toLowerCase();
-      const filtered = allRecords.filter(r => {
-        const st = getScheduleStatus(r.apptIso);
-        if (currentFilter === 'overdue' && st.key !== 'overdue') return false;
-        if (currentFilter === 'soon' && st.key !== 'soon') return false;
-        if (currentFilter === 'sent' && !r.alertSent) return false;
-        if (!q) return true;
-        return [r.hn, r.name, r.phone, r.officer, r.sheetName]
-          .some(v => String(v || '').toLowerCase().includes(q));
+    function renderSelfCharts(rows, months, s, u, r) {
+      document.getElementById('mainChartTitle').textContent = 'สถิติทำร้ายตนเองรายเดือน (' + dashboardData.sheetName + ')';
+      document.getElementById('sideChartTitle').textContent = 'สัดส่วนเหตุทำร้ายตนเองรวม';
+      const mS = months.map((_, i) => rows.reduce((a, row) => a + (row.monthly[i]?.success || 0), 0));
+      const mU = months.map((_, i) => rows.reduce((a, row) => a + (row.monthly[i]?.unsuccess || 0), 0));
+      const mR = months.map((_, i) => rows.reduce((a, row) => a + (row.monthly[i]?.repeat || 0), 0));
+      if (monthlyChart) monthlyChart.destroy();
+      monthlyChart = new Chart(document.getElementById('monthlyChart'), {
+        type: 'bar',
+        data: { labels: months, datasets: [
+          { label: 'สำเร็จ', data: mS, backgroundColor: '#e11d48' },
+          { label: 'ไม่สำเร็จ', data: mU, backgroundColor: '#f59e0b' },
+          { label: 'ทำซ้ำ', data: mR, backgroundColor: '#6366f1' }
+        ]},
+        options: { responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true } } }
       });
+      if (sideChart) sideChart.destroy();
+      sideChart = new Chart(document.getElementById('sideChart'), {
+        type: 'doughnut',
+        data: { labels: ['สำเร็จ','ไม่สำเร็จ','ทำซ้ำ'], datasets: [{ data: [s,u,r], backgroundColor: ['#e11d48','#f59e0b','#6366f1'] }] },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+    }
 
-      const tbody = document.getElementById('tableBody');
-      if (!filtered.length) {
-        tbody.innerHTML = '<tr><td colspan="8" class="py-6 text-center text-slate-400">ไม่พบข้อมูลที่ตรงเงื่อนไข</td></tr>';
-        return;
-      }
+    function renderDepTable(rows, months) {
+      document.getElementById('tableHead').innerHTML = '<tr><th class="px-4 py-3">โรงพยาบาล</th>' + months.map(m => '<th class="px-2 py-3 text-right">' + m + '</th>').join('') + '<th class="px-4 py-3 text-right bg-amber-50">รวม</th></tr>';
+      document.getElementById('tableBody').innerHTML = rows.map(r => '<tr class="hover:bg-slate-50"><td class="px-4 py-2.5 font-medium whitespace-nowrap">' + r.hospital + '</td>' + r.monthly.map(v => '<td class="px-2 py-2.5 text-right">' + (v === null ? '-' : fmt(v)) + '</td>').join('') + '<td class="px-4 py-2.5 text-right font-bold bg-amber-50/50">' + fmt(r.total) + '</td></tr>').join('');
+    }
 
-      tbody.innerHTML = filtered.map(r => {
-        const st = getScheduleStatus(r.apptIso);
-        const telLink = r.phone ? `<a href="tel:${r.phone.replace(/[^0-9+]/g, '')}" class="text-sky-700 hover:underline">${r.phone}</a>` : '-';
-        const lineBadge = r.alertSent
-          ? '<span class="ml-1 inline-block bg-emerald-100 text-emerald-700 text-xs px-2 py-0.5 rounded-full">แจ้งเตือนแล้ว</span>'
-          : (r.hasLine ? '<span class="ml-1 inline-block bg-sky-100 text-sky-700 text-xs px-2 py-0.5 rounded-full">พร้อม LINE</span>' : '');
-
-        return `
-          <tr class="hover:bg-slate-50">
-            <td class="py-2.5 px-2 text-xs text-slate-500">${r.sheetName}</td>
-            <td class="py-2.5 px-2 font-medium">${r.hn}</td>
-            <td class="py-2.5 px-2">${r.name}</td>
-            <td class="py-2.5 px-2 font-mono text-xs text-slate-600">${r.cidMasked || '-'}</td>
-            <td class="py-2.5 px-2">${telLink}</td>
-            <td class="py-2.5 px-2">${r.apptDate || '-'}</td>
-            <td class="py-2.5 px-2">${r.officer || '-'}</td>
-            <td class="py-2.5 px-2 whitespace-nowrap">
-              <span class="inline-block text-xs px-2 py-0.5 rounded-full ${st.cls}">${st.label}</span>
-              ${lineBadge}
-            </td>
-          </tr>
-        `;
+    function renderSelfTable(rows) {
+      document.getElementById('tableHead').innerHTML = '<tr><th class="px-4 py-3">โรงพยาบาล</th><th class="px-4 py-3 text-right text-rose-700">สำเร็จ</th><th class="px-4 py-3 text-right text-amber-700">ไม่สำเร็จ</th><th class="px-4 py-3 text-right text-indigo-700">ทำซ้ำ</th><th class="px-4 py-3 text-right">รวม</th></tr>';
+      document.getElementById('tableBody').innerHTML = rows.map(r => {
+        const s = r.totals?.success || 0, u = r.totals?.unsuccess || 0, rep = r.totals?.repeat || 0;
+        return '<tr class="hover:bg-slate-50"><td class="px-4 py-2.5 font-medium">' + r.hospital + '</td><td class="px-4 py-2.5 text-right text-rose-600">' + fmt(s) + '</td><td class="px-4 py-2.5 text-right text-amber-600">' + fmt(u) + '</td><td class="px-4 py-2.5 text-right text-indigo-600">' + fmt(rep) + '</td><td class="px-4 py-2.5 text-right font-bold">' + fmt(s+u+rep) + '</td></tr>';
       }).join('');
     }
 
-    async function loadData() {
-      const sheetVal = document.getElementById('sheetSelect').value;
-      const btn = document.getElementById('refreshBtn');
-      btn.disabled = true;
-      btn.textContent = 'กำลังโหลด...';
+    function exportCurrentCsv() {
+      if (!dashboardData) return;
+      const months = dashboardData.months || ['ต.ค.','พ.ย.','ธ.ค.','ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.'];
+      const lines = currentTab === 'depression'
+        ? [['โรงพยาบาล', ...months, 'รวม'].join(','), ...dashboardData.depression.map(r => [`"${r.hospital}"`, ...r.monthly.map(v => v ?? ''), r.total].join(','))]
+        : [['โรงพยาบาล', 'สำเร็จ', 'ไม่สำเร็จ', 'ทำซ้ำ', 'รวมทั้งหมด'].join(','), ...dashboardData.selfHarm.map(r => {
+            const s = r.totals?.success || 0, u = r.totals?.unsuccess || 0, rep = r.totals?.repeat || 0;
+            return [`"${r.hospital}"`, s, u, rep, s + u + rep].join(',');
+          })];
 
-      try {
-        const res = await fetch(buildUrl(sheetVal), { cache: 'no-store' });
-        const data = await res.json();
-        if (!data.ok) throw new Error(data.error || 'โหลดข้อมูลไม่สำเร็จ');
-
-        allRecords = data.records || [];
-        populateSheetSelect(data.sheets || [], data.activeSheet);
-        updateKPIs(allRecords);
-        updateCharts(allRecords);
-        renderTable();
-
-        const dt = new Date(data.updatedAt || Date.now());
-        document.getElementById('lastUpdated').textContent = dt.toLocaleString('th-TH');
-        document.getElementById('statusBanner').classList.add('hidden');
-      } catch (err) {
-        showBanner('เชื่อมต่อ Google Sheet ไม่สำเร็จ: ' + err.message, true);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = 'รีเฟรชข้อมูล';
-      }
-    }
-
-    function exportCsv() {
-      const headers = ['ชีต', 'HN', 'ชื่อ-นามสกุล', 'เลขบัตร(PDPA)', 'เบอร์โทร', 'นัดรพช.', 'เจ้าหน้าที่', 'แจ้งเตือนแล้ว'];
-      const rows = allRecords.map(r => [
-        r.sheetName, r.hn, r.name, r.cidMasked, r.phone, r.apptDate, r.officer, r.alertSent ? 'ใช่' : 'ไม่'
-      ]);
-      const csv = '\uFEFF' + [headers, ...rows]
-        .map(row => row.map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(','))
-        .join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'nongjik_appointments.csv';
+      a.href = url;
+      a.download = `pattani_${currentTab}_${dashboardData.sheetName || 'data'}.csv`;
       a.click();
+      URL.revokeObjectURL(url);
+      showToast('ส่งออกไฟล์ CSV เรียบร้อยแล้ว', false);
     }
 
-    function setupAutoRefresh() {
-      if (timerId) clearInterval(timerId);
-      if (document.getElementById('autoRefreshToggle').checked) {
-        timerId = setInterval(loadData, 60000);
-      }
-    }
-
-    document.getElementById('refreshBtn').addEventListener('click', loadData);
-    document.getElementById('sheetSelect').addEventListener('change', loadData);
-    document.getElementById('searchInput').addEventListener('input', renderTable);
-    document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
-    document.getElementById('autoRefreshToggle').addEventListener('change', setupAutoRefresh);
-
-    document.querySelectorAll('.filter-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        currentFilter = btn.dataset.filter;
-        document.querySelectorAll('.filter-btn').forEach(b => {
-          b.className = 'filter-btn bg-slate-100 text-slate-700 text-xs px-3 py-1.5 rounded-full';
-        });
-        btn.className = 'filter-btn bg-slate-900 text-white text-xs px-3 py-1.5 rounded-full';
-        renderTable();
-      });
-    });
-
-    loadData();
-    setupAutoRefresh();
+    loadSheetData('', false);
   </script>
 </body>
 </html>
