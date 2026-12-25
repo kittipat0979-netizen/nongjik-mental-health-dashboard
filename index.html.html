@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nongjik Mental Health Alert — Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <div class="max-w-7xl mx-auto p-4 md:p-6 space-y-6">
+    <!-- Header -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <h1 class="text-xl md:text-2xl font-bold text-slate-900">Nongjik Mental Health Alert Dashboard</h1>
+        <p class="text-sm text-slate-500 mt-1">
+          ติดตามวันนัด รพช. แบบ Real-time จาก Google Sheet • อัปเดตล่าสุด: <span id="lastUpdated">-</span>
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <select id="sheetSelect" class="border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white">
+          <option value="">กำลังโหลดชีต...</option>
+        </select>
+        <button id="refreshBtn" class="bg-rose-700 hover:bg-rose-800 text-white text-sm font-medium px-4 py-2 rounded-xl transition">
+          รีเฟรชข้อมูล
+        </button>
+        <label class="inline-flex items-center gap-2 text-sm text-slate-600 bg-slate-100 px-3 py-2 rounded-xl cursor-pointer">
+          <input id="autoRefreshToggle" type="checkbox" checked class="rounded" />
+          <span>Auto 60s</span>
+        </label>
+        <button id="exportCsvBtn" class="bg-slate-800 hover:bg-slate-900 text-white text-sm font-medium px-4 py-2 rounded-xl transition">
+          Export CSV
+        </button>
+      </div>
+    </div>
+
+    <!-- Status Banner -->
+    <div id="statusBanner" class="hidden rounded-xl px-4 py-3 text-sm font-medium"></div>
+
+    <!-- KPI Cards -->
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+      <div class="bg-white rounded-2xl border border-slate-200 p-4">
+        <div class="text-xs text-slate-500">ผู้ป่วยทั้งหมด</div>
+        <div id="kpiTotal" class="text-2xl font-bold text-slate-900 mt-1">0</div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-4">
+        <div class="text-xs text-slate-500">เลยกำหนดนัด</div>
+        <div id="kpiOverdue" class="text-2xl font-bold text-rose-600 mt-1">0</div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-4">
+        <div class="text-xs text-slate-500">นัดใน 14 วัน</div>
+        <div id="kpiSoon" class="text-2xl font-bold text-amber-600 mt-1">0</div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-4">
+        <div class="text-xs text-slate-500">ส่งแจ้งเตือนแล้ว</div>
+        <div id="kpiAlertSent" class="text-2xl font-bold text-emerald-600 mt-1">0</div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-4">
+        <div class="text-xs text-slate-500">ผูก LINE แล้ว</div>
+        <div id="kpiLineReady" class="text-2xl font-bold text-sky-600 mt-1">0</div>
+      </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="bg-white rounded-2xl border border-slate-200 p-5">
+        <h2 class="text-sm font-semibold text-slate-700 mb-3">จำนวนนัดแยกตามเดือน</h2>
+        <canvas id="monthChart" height="140"></canvas>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-5">
+        <h2 class="text-sm font-semibold text-slate-700 mb-3">สัดส่วนคำนำหน้าผู้ป่วย</h2>
+        <canvas id="prefixChart" height="140"></canvas>
+      </div>
+    </div>
+
+    <!-- Filters & Table -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <input id="searchInput" type="text" placeholder="ค้นหา HN, ชื่อ-นามสกุล, เบอร์โทร, เจ้าหน้าที่..."
+          class="border border-slate-300 rounded-xl px-4 py-2 text-sm w-full md:w-80" />
+        <div class="flex flex-wrap gap-2" id="statusFilters">
+          <button data-filter="all" class="filter-btn bg-slate-900 text-white text-xs px-3 py-1.5 rounded-full">ทั้งหมด</button>
+          <button data-filter="overdue" class="filter-btn bg-slate-100 text-slate-700 text-xs px-3 py-1.5 rounded-full">เลยกำหนด</button>
+          <button data-filter="soon" class="filter-btn bg-slate-100 text-slate-700 text-xs px-3 py-1.5 rounded-full">14 วัน</button>
+          <button data-filter="sent" class="filter-btn bg-slate-100 text-slate-700 text-xs px-3 py-1.5 rounded-full">แจ้งเตือนแล้ว</button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-200 text-slate-500 text-xs">
+              <th class="py-3 px-2">ชีต</th>
+              <th class="py-3 px-2">HN</th>
+              <th class="py-3 px-2">ชื่อ-นามสกุล</th>
+              <th class="py-3 px-2">เลขบัตร (PDPA)</th>
+              <th class="py-3 px-2">เบอร์โทร</th>
+              <th class="py-3 px-2">นัด รพช.</th>
+              <th class="py-3 px-2">เจ้าหน้าที่</th>
+              <th class="py-3 px-2">สถานะนัด / LINE</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycbxK_HvrXiEbdT5cE0EnVNvMHNFHa7y2x7HkSXtr2oXj3s8hWCmYF7s-dKVhm5g38JQGFA/exec';
+    const API_KEY = ''; // ใส่เฉพาะกรณีตั้งค่า DASHBOARD_API_KEY ใน Script Properties
+
+    let allRecords = [];
+    let currentFilter = 'all';
+    let monthChart, prefixChart;
+    let timerId = null;
+
+    function buildUrl(sheetValue) {
+      const url = new URL(API_URL);
+      if (sheetValue === '__ALL__') {
+        url.searchParams.set('all', 'true');
+      } else if (sheetValue) {
+        url.searchParams.set('sheet', sheetValue);
+      }
+      if (API_KEY) url.searchParams.set('key', API_KEY);
+      return url.toString();
+    }
+
+    function showBanner(msg, isError = false) {
+      const el = document.getElementById('statusBanner');
+      el.textContent = msg;
+      el.className = 'rounded-xl px-4 py-3 text-sm font-medium ' + (
+        isError ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+      );
+      el.classList.remove('hidden');
+    }
+
+    function getScheduleStatus(apptIso) {
+      if (!apptIso) return { key: 'unknown', label: 'ไม่ระบุวันนัด', cls: 'bg-slate-100 text-slate-600' };
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const target = new Date(apptIso + 'T00:00:00');
+      if (isNaN(target.getTime())) return { key: 'unknown', label: 'ไม่ระบุวันนัด', cls: 'bg-slate-100 text-slate-600' };
+      const diffDays = Math.round((target - today) / 86400000);
+      if (diffDays < 0) return { key: 'overdue', label: `เลยกำหนด ${Math.abs(diffDays)} วัน`, cls: 'bg-rose-100 text-rose-700' };
+      if (diffDays <= 14) return { key: 'soon', label: `อีก ${diffDays} วัน`, cls: 'bg-amber-100 text-amber-700' };
+      return { key: 'future', label: `อีก ${diffDays} วัน`, cls: 'bg-slate-100 text-slate-700' };
+    }
+
+    function populateSheetSelect(sheets, activeSheet) {
+      const select = document.getElementById('sheetSelect');
+      const prev = select.value;
+      const options = [
+        ...sheets.map(s => `<option value="${s}">${s}</option>`),
+        `<option value="__ALL__">ทุกเดือนรวมกัน</option>`
+      ];
+      select.innerHTML = options.join('');
+      if (prev && [...select.options].some(o => o.value === prev)) {
+        select.value = prev;
+      } else if (activeSheet === 'ALL') {
+        select.value = '__ALL__';
+      } else if (activeSheet) {
+        select.value = activeSheet;
+      }
+    }
+
+    function updateKPIs(records) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      let overdue = 0, soon = 0, alertSent = 0, lineReady = 0;
+      records.forEach(r => {
+        if (r.alertSent) alertSent++;
+        if (r.hasLine) lineReady++;
+        const st = getScheduleStatus(r.apptIso);
+        if (st.key === 'overdue') overdue++;
+        if (st.key === 'soon') soon++;
+      });
+
+      document.getElementById('kpiTotal').textContent = records.length;
+      document.getElementById('kpiOverdue').textContent = overdue;
+      document.getElementById('kpiSoon').textContent = soon;
+      document.getElementById('kpiAlertSent').textContent = alertSent;
+      document.getElementById('kpiLineReady').textContent = lineReady;
+    }
+
+    function updateCharts(records) {
+      const monthCounts = {};
+      const prefixCounts = {};
+
+      records.forEach(r => {
+        const mKey = r.apptIso ? r.apptIso.slice(0, 7) : 'ไม่ระบุ';
+        monthCounts[mKey] = (monthCounts[mKey] || 0) + 1;
+
+        const prefixMatch = String(r.name || '').match(/^(นาย|นาง|น\.ส\.|ด\.ช\.|ด\.ญ\.)/);
+        const prefix = prefixMatch ? prefixMatch[1] : 'อื่นๆ';
+        prefixCounts[prefix] = (prefixCounts[prefix] || 0) + 1;
+      });
+
+      const mLabels = Object.keys(monthCounts).sort();
+      const mData = mLabels.map(k => monthCounts[k]);
+
+      if (monthChart) monthChart.destroy();
+      monthChart = new Chart(document.getElementById('monthChart'), {
+        type: 'bar',
+        data: { labels: mLabels, datasets: [{ label: 'จำนวนนัด', data: mData, borderRadius: 6 }] },
+        options: { responsive: true, plugins: { legend: { display: false } } }
+      });
+
+      const pLabels = Object.keys(prefixCounts);
+      const pData = pLabels.map(k => prefixCounts[k]);
+
+      if (prefixChart) prefixChart.destroy();
+      prefixChart = new Chart(document.getElementById('prefixChart'), {
+        type: 'doughnut',
+        data: { labels: pLabels, datasets: [{ data: pData }] },
+        options: { responsive: true }
+      });
+    }
+
+    function renderTable() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const filtered = allRecords.filter(r => {
+        const st = getScheduleStatus(r.apptIso);
+        if (currentFilter === 'overdue' && st.key !== 'overdue') return false;
+        if (currentFilter === 'soon' && st.key !== 'soon') return false;
+        if (currentFilter === 'sent' && !r.alertSent) return false;
+        if (!q) return true;
+        return [r.hn, r.name, r.phone, r.officer, r.sheetName]
+          .some(v => String(v || '').toLowerCase().includes(q));
+      });
+
+      const tbody = document.getElementById('tableBody');
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="py-6 text-center text-slate-400">ไม่พบข้อมูลที่ตรงเงื่อนไข</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(r => {
+        const st = getScheduleStatus(r.apptIso);
+        const telLink = r.phone ? `<a href="tel:${r.phone.replace(/[^0-9+]/g, '')}" class="text-sky-700 hover:underline">${r.phone}</a>` : '-';
+        const lineBadge = r.alertSent
+          ? '<span class="ml-1 inline-block bg-emerald-100 text-emerald-700 text-xs px-2 py-0.5 rounded-full">แจ้งเตือนแล้ว</span>'
+          : (r.hasLine ? '<span class="ml-1 inline-block bg-sky-100 text-sky-700 text-xs px-2 py-0.5 rounded-full">พร้อม LINE</span>' : '');
+
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2.5 px-2 text-xs text-slate-500">${r.sheetName}</td>
+            <td class="py-2.5 px-2 font-medium">${r.hn}</td>
+            <td class="py-2.5 px-2">${r.name}</td>
+            <td class="py-2.5 px-2 font-mono text-xs text-slate-600">${r.cidMasked || '-'}</td>
+            <td class="py-2.5 px-2">${telLink}</td>
+            <td class="py-2.5 px-2">${r.apptDate || '-'}</td>
+            <td class="py-2.5 px-2">${r.officer || '-'}</td>
+            <td class="py-2.5 px-2 whitespace-nowrap">
+              <span class="inline-block text-xs px-2 py-0.5 rounded-full ${st.cls}">${st.label}</span>
+              ${lineBadge}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function loadData() {
+      const sheetVal = document.getElementById('sheetSelect').value;
+      const btn = document.getElementById('refreshBtn');
+      btn.disabled = true;
+      btn.textContent = 'กำลังโหลด...';
+
+      try {
+        const res = await fetch(buildUrl(sheetVal), { cache: 'no-store' });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'โหลดข้อมูลไม่สำเร็จ');
+
+        allRecords = data.records || [];
+        populateSheetSelect(data.sheets || [], data.activeSheet);
+        updateKPIs(allRecords);
+        updateCharts(allRecords);
+        renderTable();
+
+        const dt = new Date(data.updatedAt || Date.now());
+        document.getElementById('lastUpdated').textContent = dt.toLocaleString('th-TH');
+        document.getElementById('statusBanner').classList.add('hidden');
+      } catch (err) {
+        showBanner('เชื่อมต่อ Google Sheet ไม่สำเร็จ: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'รีเฟรชข้อมูล';
+      }
+    }
+
+    function exportCsv() {
+      const headers = ['ชีต', 'HN', 'ชื่อ-นามสกุล', 'เลขบัตร(PDPA)', 'เบอร์โทร', 'นัดรพช.', 'เจ้าหน้าที่', 'แจ้งเตือนแล้ว'];
+      const rows = allRecords.map(r => [
+        r.sheetName, r.hn, r.name, r.cidMasked, r.phone, r.apptDate, r.officer, r.alertSent ? 'ใช่' : 'ไม่'
+      ]);
+      const csv = '\uFEFF' + [headers, ...rows]
+        .map(row => row.map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(','))
+        .join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'nongjik_appointments.csv';
+      a.click();
+    }
+
+    function setupAutoRefresh() {
+      if (timerId) clearInterval(timerId);
+      if (document.getElementById('autoRefreshToggle').checked) {
+        timerId = setInterval(loadData, 60000);
+      }
+    }
+
+    document.getElementById('refreshBtn').addEventListener('click', loadData);
+    document.getElementById('sheetSelect').addEventListener('change', loadData);
+    document.getElementById('searchInput').addEventListener('input', renderTable);
+    document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
+    document.getElementById('autoRefreshToggle').addEventListener('change', setupAutoRefresh);
+
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentFilter = btn.dataset.filter;
+        document.querySelectorAll('.filter-btn').forEach(b => {
+          b.className = 'filter-btn bg-slate-100 text-slate-700 text-xs px-3 py-1.5 rounded-full';
+        });
+        btn.className = 'filter-btn bg-slate-900 text-white text-xs px-3 py-1.5 rounded-full';
+        renderTable();
+      });
+    });
+
+    loadData();
+    setupAutoRefresh();
+  </script>
+</body>
+</html>
